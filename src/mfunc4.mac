@@ -1,0 +1,83 @@
+;-------
+; M3 macro - Spindle CW 4.14
+; Displays message to select auto spindle mode if it is not set
+; See 13-8 M94/M95 Output On/Off etc
+; See CNC12 manual 13-8 M94/M95 Output On/Off etc - M94 = On, M95 = Off
+; M94 /1 turns spindle CW ON
+; M95 /1 turns spindle CW OFF
+; M94 /2 turns spindle CCW ON
+; M95 /2 turns spindle CCW OFF
+; M94 /61 turns O/P 1 (Low ratio solenoid) ON
+; M95 /61 turns O/P 1 (Low ratio solenoid) OFF
+; M94 /62 turns O/P 2 (Med ratio solenoid) ON
+; M95 /62 turns O/P 2 (Med ratio solenoid) OFF
+; M94 /63 turns O/P 3 (High ratio solenoid) ON
+; M95 /63 turns O/P 3 (High ratio solenoid) OFF
+; etc
+;-------
+IF #4202 || #4201 THEN GOTO 6000	; skip to end if graphing or searching
+IF #61058 THEN GOTO 200 			; skip the check if AutoSpindle is on - Output1058 is VCP "Autospindle" button LED.
+G4 P.1; Dwell 100ms
+#140 = 1.5 
+#120 = 0
+#121 = 10							;Number of attempts to confirm gear change
+
+N100
+IF !#61058 THEN M225 #140 "Please Select Auto Spindle To Continue!" ;61058 = JPO2/SpindleAutoManualLED
+G4 P.5; Dwell 500ms
+IF !#61058 THEN GOTO 100
+
+N200
+IF #4119 > 1240 THEN GOTO 3000     	; HIGH range
+IF #4119 > 398 THEN GOTO 2000    	; MED range
+
+N1000                               ; LOW range selection
+IF #50001 THEN GOTO 5000            ; Engaged in LOW correctly, so finished
+M05                                 ; check spindle stopped!
+G04 P1                            	; spindle slow down
+M94 /61                             ; energise LOW solenoid - OUTPUT #1
+;M94 /2                            	; START SPINDLE - CCW (for gear meshing only)
+G04 P0.2                            ; PAUSE to engage gears
+;M05                              	; STOP SPINDLE (for gear meshing only)
+M95 /61                             ; de-energise LOW solenoid
+#120 = #120 + 1						; Increment attempt counter (Error out after #121 of attempts)
+IF #120 == #121 THEN GOTO 6000		; Too many gear change attempts, error out
+GOTO 1000                           ; recheck LOW gears correctly engaged
+
+N2000                               ; MED range selection
+IF #50002 THEN GOTO 5000            ; Engaged in MED correctly, so finished
+M05                                 ; check spindle stopped!
+G04 P1.5                            ; spindle slow down
+M94 /62                             ; energise MED solenoid - OUTPUT #2
+;M94 /2                            	; START SPINDLE - CCW (for gear meshing only)
+G04 P0.2                            ; PAUSE to engage gears
+;M05                              	; STOP SPINDLE (for gear meshing only)
+M95 /62                             ; de-energise MED solenoid
+#120 = #120 + 1						; Increment attempt counter (Error out after #121 of attempts)
+IF #120 == #121 THEN GOTO 6000		; Too many gear change attempts, error out
+GOTO 2000                           ; recheck MED gears correctly engaged
+
+N3000                               ; HIGH range selection
+IF #50003 THEN GOTO 5000            ; Engaged in HIGH correctly, so finished
+M05                                 ; check spindle stopped!
+G04 P3                              ; spindle slow down
+M94 /63                             ; energise HIGH solenoid - OUTPUT #3
+;M94 /2                           	; START SPINDLE - CCW (for gear meshing only)
+G04 P0.2                            ; PAUSE to engage gears
+;M05                              	; STOP SPINDLE (for gear meshing only)
+M95 /63                             ; de-energise HIGH solenoid
+#120 = #120 + 1						; Increment attempt counter (Error out after #121 of attempts)
+IF #120 == #121 THEN GOTO 6000		; Too many gear change attempts, error out
+GOTO 3000                           ; recheck HIGH gears correctly engaged
+
+
+N5000                               ; In correct range and gears engaged now
+M95 /63                             ; check de-energise HIGH solenoid
+M95 /62                             ; check de-energise MED solenoid
+M95 /61                             ; check de-energise LOW solenoid
+M95 /1								; CW OFF
+M94 /2                              ; spindle enable CCW
+
+N6000								; jumping out point if graphing or searching
+IF #120 == #121 THEN M225 0 "Too many attempts for gear change\nPress Cycle Cancel to exit"
+IF #120 == #121 THEN GOTO 6000
